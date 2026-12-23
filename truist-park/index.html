@@ -327,7 +327,7 @@ for (const yy of [ty0, LIP + SD / 2, ty1]) boxTruss([-tx - .9, yy, tz], [tx + .9
 for (const sx of [-1, 1]) boxTruss([sx * tx, ty0, tz], [sx * tx, ty1, tz]);
 // moving-head fixtures on the downstage truss (yoke + head)
 const fixM = M(0x1a1b1f, { roughness: .5 });
-for (let i = 0; i < 8; i++) { const x = -SW / 2 + 3 + i * (SW - 6) / 7; rAdd(new THREE.BoxGeometry(1.4, .5, 1), fixM, x, ty0, tz - 1.15); rAdd(new THREE.CylinderGeometry(.55, .45, 1.2, 12), fixM, x, ty0 - .3, tz - 2.1); }
+for (let i = 0; i < 8; i++) { const x = -SW / 2 + 3 + i * (SW - 6) / 7; rAdd(new THREE.BoxGeometry(1.4, .5, 1), fixM, x, ty0, tz - 1.15); }   // clamp boxes; heads + beams below
 // LED wall with animated content
 const lc = document.createElement('canvas'); lc.width = 512; lc.height = 256; const lg = lc.getContext('2d');
 const lTex = new THREE.CanvasTexture(lc); lTex.encoding = THREE.sRGBEncoding;
@@ -364,14 +364,19 @@ for (const sx of [-1, 1]) { const px = sx * (SW / 2 + wg.gap + wg.w / 2), py = L
 // subs built into the downstage skirt: 2-high row of grilles across the stage front
 for (let x = -SW / 2 + 2.6; x <= SW / 2 - 2.5; x += 4.6) for (const r of [0, 1]) { const o = sAdd(new THREE.BoxGeometry(4.4, 1.75, .3), cab, x, LIP + .12, .55 + .9 + r * 1.8); o.castShadow = false; }
 trussMesh();
-// stage lights: beams from the roof
-const beams = [];
+// stage lights: 8 moving heads hung under the DS truss. Each beam leaves its own lens; pan = yoke turns, tilt = head swings.
+const beams = [], movers = [];
 const beamM = new THREE.MeshBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: .12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+const lensM = new THREE.MeshBasicMaterial({ color: 0xdff1ff });
 for (let i = 0; i < 8; i++) {
   const x = -SW / 2 + 3 + i * (SW - 6) / 7;
-  const pivot = new THREE.Group(); pivot.position.copy(P(x, LIP + 3, tH - 1)); roof.add(pivot);
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 38, 20, 1, true), beamM.clone()); cone.position.y = -19; pivot.add(cone);
-  pivot.rotation.x = -.55; beams.push(pivot);
+  const pan = new THREE.Group(); pan.position.copy(P(x, ty0, tz - 1.4)); roof.add(pan);
+  for (const sx of [-1, 1]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(.16, 1.35, .55), fixM); arm.position.set(sx * .68, -.62, 0); arm.castShadow = true; pan.add(arm); }
+  const tilt = new THREE.Group(); tilt.position.y = -1.15; pan.add(tilt);
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(.52, .6, 1.35, 16), fixM); head.castShadow = true; tilt.add(head);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(.44, 20), lensM); lens.rotation.x = Math.PI / 2; lens.position.y = -.69; tilt.add(lens);
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(.4, 3.2, 38, 20, 1, true), beamM.clone()); cone.position.y = -.7 - 19; tilt.add(cone);
+  tilt.rotation.x = -.55; beams.push(cone, lens); movers.push([pan, tilt]);
 }
 const key = new THREE.SpotLight(0xffe2c0, 3.5, 260, .55, .6, 1.2); key.position.copy(P(0, LIP - 40, 34)); key.target.position.copy(P(0, LIP + 10, SH)); S.add(key, key.target);
 
@@ -481,7 +486,7 @@ const loop = now => {
     cam.position.lerpVectors(tween.p0, tween.p1, e); ctl.target.lerpVectors(tween.t0, tween.t1, e); if (tween.k >= 1) tween = null; }
   if (roll) { roll.k = Math.min(1, roll.k + dt / 6); stage.position.z = -(HOLD - LIP) * (1 - ease(roll.k)); if (roll.k >= 1) { roll = null; crowd.visible = seatFans.visible; $('bRoll').textContent = 'Roll stage in'; } }
   if (!reduce) {
-    beams.forEach((p, i) => { p.rotation.x = -(.45 + Math.sin(time * .7 + i) * .25); p.rotation.z = Math.sin(time * .5 + i * .8) * .35; });
+    movers.forEach(([pn, tl], i) => { tl.rotation.x = -(.45 + Math.sin(time * .7 + i) * .25); pn.rotation.y = Math.sin(time * .5 + i * .8) * .5; });
     if (crowd.visible) placeCrowd(time);
     band.update(time);
   }
